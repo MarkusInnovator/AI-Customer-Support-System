@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────
+enum Role {
+  CUSTOMER
+  AGENT
+  TEAM_LEAD
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  PENDING
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum MessageSender {
+  CUSTOMER
+  AGENT
+  AI_BOT
+}
+
+enum ArticleStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+// ─────────────────────────────────────────
+// User
+// ─────────────────────────────────────────
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(CUSTOMER)
+  avatar    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tickets         Ticket[]        @relation("CustomerTickets")
+  assignedTickets Ticket[]        @relation("AgentTickets")
+  messages        Message[]
+  articles        KnowledgeArticle[]
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────
+// Ticket
+// ─────────────────────────────────────────
+model Ticket {
+  id          String         @id @default(uuid())
+  subject     String
+  description String
+  status      TicketStatus   @default(OPEN)
+  priority    TicketPriority @default(MEDIUM)
+  source      String         @default("chat") // chat | email | api
+  tags        String[]
+  metadata    Json?
+
+  customerId  String
+  customer    User           @relation("CustomerTickets", fields: [customerId], references: [id])
+  assignedTo  String?
+  agent       User?          @relation("AgentTickets", fields: [assignedTo], references: [id])
+
+  messages    Message[]
+
+  aiSummary   String?
+  aiScore     Float?
+
+  resolvedAt  DateTime?
+  closedAt    DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@map("tickets")
+}
+
+// ─────────────────────────────────────────
+// Message
+// ─────────────────────────────────────────
+model Message {
+  id         String        @id @default(uuid())
+  content    String
+  sender     MessageSender
+  isRead     Boolean       @default(false)
+  metadata   Json?         // AI confidence, intent, sentiment
+
+  ticketId   String
+  ticket     Ticket        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?         @relation(fields: [userId], references: [id])
+
+  createdAt  DateTime      @default(now())
+
+  @@map("messages")
+}
+
+// ─────────────────────────────────────────
+// Knowledge Base Article
+// ─────────────────────────────────────────
+model KnowledgeArticle {
+  id         String        @id @default(uuid())
+  title      String
+  content    String
+  slug       String        @unique
+  status     ArticleStatus @default(DRAFT)
+  tags       String[]
+  category   String?
+  views      Int           @default(0)
+  helpful    Int           @default(0)
+  notHelpful Int           @default(0)
+
+  authorId   String
+  author     User          @relation(fields: [authorId], references: [id])
+
+  publishedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("knowledge_articles")
+}
